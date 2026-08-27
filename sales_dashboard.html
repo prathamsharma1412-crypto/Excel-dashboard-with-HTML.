@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Performance — Flight Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg-void:#0A0E17;
+    --bg-panel:#121a2c;
+    --bg-panel-alt:#1a2338;
+    --bg-raised:#202b45;
+    --accent-amber:#ff9f43;
+    --accent-amber-dim:#8a5a2c;
+    --accent-mint:#4ade80;
+    --accent-coral:#f87171;
+    --text-primary:#e8ecf5;
+    --text-muted:#7c8aa5;
+    --text-dim:#4b5878;
+    --grid-line:#232e4a;
+    --font-display:'Space Grotesk',system-ui,sans-serif;
+    --font-mono:'JetBrains Mono',SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(circle at 15% 0%, rgba(255,159,67,0.06), transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(74,222,128,0.05), transparent 40%),
+      var(--bg-void);
+    color:var(--text-primary);
+    font-family:var(--font-display);
+    min-height:100vh;
+    padding:20px;
+  }
+  .wrap{max-width:1440px;margin:0 auto;}
+
+  /* ---- Top strip ---- */
+  .topstrip{
+    display:flex;align-items:center;justify-content:space-between;
+    background:var(--bg-panel);
+    border:1px solid var(--grid-line);
+    border-radius:10px;
+    padding:16px 22px;
+    margin-bottom:14px;
+    position:relative;
+    overflow:hidden;
+  }
+  .topstrip::before{
+    content:'';position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,var(--accent-amber),transparent 60%);
+  }
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand-lights{display:flex;gap:5px;}
+  .light{width:7px;height:7px;border-radius:50%;background:var(--text-dim);}
+  .light.on{background:var(--accent-mint);box-shadow:0 0 6px var(--accent-mint);}
+  .brand h1{font-size:17px;font-weight:700;letter-spacing:0.3px;}
+  .brand .sub{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);letter-spacing:0.5px;text-transform:uppercase;margin-top:2px;}
+
+  .upload-zone{display:flex;align-items:center;gap:10px;}
+  .file-status{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .btn-upload{
+    display:flex;align-items:center;gap:8px;
+    background:var(--accent-amber);
+    color:#1a1206;
+    border:none;border-radius:7px;
+    padding:10px 18px;
+    font-family:var(--font-display);
+    font-weight:600;font-size:13px;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .btn-upload:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(255,159,67,0.35);}
+  .btn-upload svg{width:15px;height:15px;}
+  .btn-reset{
+    background:transparent;color:var(--text-muted);border:1px solid var(--grid-line);
+    border-radius:7px;padding:10px 14px;font-family:var(--font-mono);font-size:11px;cursor:pointer;
+  }
+  .btn-reset:hover{border-color:var(--accent-coral);color:var(--accent-coral);}
+  #fileInput{display:none;}
+
+  /* ---- Filter / slicer strip ---- */
+  .filterbar{
+    display:grid;
+    grid-template-columns:1.3fr 1.3fr 2fr;
+    gap:14px;
+    margin-bottom:14px;
+  }
+  .panel{
+    background:var(--bg-panel);
+    border:1px solid var(--grid-line);
+    border-radius:10px;
+    padding:14px 16px;
+  }
+  .panel-label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    letter-spacing:1.2px;
+    color:var(--text-muted);
+    text-transform:uppercase;
+    margin-bottom:10px;
+    display:flex;align-items:center;gap:6px;
+  }
+  .panel-label .dot{width:5px;height:5px;border-radius:50%;background:var(--accent-amber);}
+
+  .pill-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .pill{
+    padding:6px 12px;border-radius:20px;
+    border:1px solid var(--grid-line);
+    background:var(--bg-panel-alt);
+    color:var(--text-muted);
+    font-size:12px;font-family:var(--font-display);font-weight:500;
+    cursor:pointer;transition:all .15s ease;
+    user-select:none;
+  }
+  .pill:hover{border-color:var(--accent-amber-dim);}
+  .pill.active{
+    background:rgba(255,159,67,0.14);
+    border-color:var(--accent-amber);
+    color:var(--accent-amber);
+  }
+
+  /* timeline slider */
+  .timeline-labels{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--text-primary);margin-bottom:8px;}
+  .timeline-labels span{color:var(--accent-amber);}
+  .range-track{position:relative;height:34px;}
+  .range-bg{position:absolute;top:15px;left:0;right:0;height:4px;background:var(--grid-line);border-radius:2px;}
+  .range-fill{position:absolute;top:15px;height:4px;background:var(--accent-amber);border-radius:2px;}
+  input[type=range]{
+    position:absolute;top:0;left:0;width:100%;height:34px;
+    -webkit-appearance:none;appearance:none;background:transparent;pointer-events:none;margin:0;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;pointer-events:all;
+    width:16px;height:16px;border-radius:50%;
+    background:var(--accent-amber);border:3px solid #1a1206;
+    cursor:pointer;margin-top:0;box-shadow:0 0 0 1px var(--accent-amber);
+  }
+  input[type=range]::-moz-range-thumb{
+    pointer-events:all;width:16px;height:16px;border-radius:50%;
+    background:var(--accent-amber);border:3px solid #1a1206;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{background:transparent;}
+
+  /* ---- KPI row ---- */
+  .kpi-row{
+    display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:14px;
+  }
+  .kpi-card{
+    background:var(--bg-panel);
+    border:1px solid var(--grid-line);
+    border-radius:10px;
+    padding:16px 18px;
+    position:relative;
+    overflow:hidden;
+  }
+  .kpi-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;}
+  .kpi-title{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);}
+  .kpi-blip{width:8px;height:8px;border-radius:50%;margin-top:2px;flex-shrink:0;}
+  .kpi-blip.good{background:var(--accent-mint);box-shadow:0 0 8px var(--accent-mint);}
+  .kpi-blip.warn{background:var(--accent-amber);box-shadow:0 0 8px var(--accent-amber);}
+  .kpi-blip.bad{background:var(--accent-coral);box-shadow:0 0 8px var(--accent-coral);}
+  .kpi-value{font-family:var(--font-mono);font-size:26px;font-weight:700;letter-spacing:-0.5px;}
+  .kpi-delta{font-family:var(--font-mono);font-size:11px;margin-top:4px;color:var(--text-muted);}
+  .kpi-gauge{display:flex;gap:2px;margin-top:12px;}
+  .tick{height:5px;flex:1;border-radius:1px;background:var(--grid-line);}
+  .tick.fill-good{background:var(--accent-mint);}
+  .tick.fill-warn{background:var(--accent-amber);}
+  .tick.fill-bad{background:var(--accent-coral);}
+
+  /* ---- Charts grid ---- */
+  .chart-grid{
+    display:grid;
+    grid-template-columns:1.3fr 1fr 1fr;
+    grid-template-rows:auto auto;
+    gap:14px;
+  }
+  .chart-panel{
+    background:var(--bg-panel);
+    border:1px solid var(--grid-line);
+    border-radius:10px;
+    padding:16px 18px;
+    display:flex;flex-direction:column;
+  }
+  .chart-panel.span2{grid-column:span 2;}
+  .chart-title{
+    font-size:13px;font-weight:600;margin-bottom:2px;
+  }
+  .chart-sub{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.5px;}
+  .chart-body{position:relative;flex:1;min-height:220px;}
+
+  .empty-state{
+    text-align:center;padding:60px 20px;color:var(--text-muted);
+    border:1.5px dashed var(--grid-line);border-radius:10px;
+  }
+  .empty-state svg{width:36px;height:36px;color:var(--accent-amber);margin-bottom:14px;}
+  .empty-state h3{color:var(--text-primary);font-size:15px;margin-bottom:6px;}
+  .empty-state p{font-size:12px;font-family:var(--font-mono);}
+
+  footer{
+    text-align:center;margin-top:18px;font-family:var(--font-mono);font-size:10px;color:var(--text-dim);letter-spacing:0.5px;
+  }
+
+  @media (max-width:1100px){
+    .filterbar{grid-template-columns:1fr;}
+    .kpi-row{grid-template-columns:repeat(2,1fr);}
+    .chart-grid{grid-template-columns:1fr;}
+    .chart-panel.span2{grid-column:span 1;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- TOP STRIP -->
+  <div class="topstrip">
+    <div class="brand">
+      <div class="brand-lights">
+        <div class="light on" id="light1"></div>
+        <div class="light" id="light2"></div>
+        <div class="light" id="light3"></div>
+      </div>
+      <div>
+        <h1>Sales Performance Deck</h1>
+        <div class="sub">Order · Region · Product Telemetry</div>
+      </div>
+    </div>
+    <div class="upload-zone">
+      <span class="file-status" id="fileStatus">Showing sample data</span>
+      <button class="btn-reset" id="resetBtn">Reset filters</button>
+      <button class="btn-upload" id="uploadBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        Upload Excel / CSV
+      </button>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    </div>
+  </div>
+
+  <!-- FILTER BAR -->
+  <div class="filterbar">
+    <div class="panel">
+      <div class="panel-label"><span class="dot"></span>Region Slicer</div>
+      <div class="pill-row" id="regionPills"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-label"><span class="dot"></span>Product Slicer</div>
+      <div class="pill-row" id="productPills"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-label"><span class="dot"></span><span id="timelineLabel">Order Sequence Timeline</span></div>
+      <div class="timeline-labels">
+        <span id="timelineFrom">–</span>
+        <span id="timelineTo">–</span>
+      </div>
+      <div class="range-track">
+        <div class="range-bg"></div>
+        <div class="range-fill" id="rangeFill"></div>
+        <input type="range" id="rangeMin" min="0" max="1" value="0" step="1">
+        <input type="range" id="rangeMax" min="0" max="1" value="1" step="1">
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI ROW -->
+  <div class="kpi-row" id="kpiRow"></div>
+
+  <!-- CHARTS -->
+  <div class="chart-grid" id="chartGrid">
+    <div class="chart-panel span2">
+      <div class="chart-title">Sales vs Target by Region</div>
+      <div class="chart-sub">Grouped comparison, current filter</div>
+      <div class="chart-body"><canvas id="chartRegionTarget"></canvas></div>
+    </div>
+    <div class="chart-panel">
+      <div class="chart-title">Sales Mix by Product</div>
+      <div class="chart-sub">Share of total sales</div>
+      <div class="chart-body"><canvas id="chartProductMix"></canvas></div>
+    </div>
+    <div class="chart-panel span2">
+      <div class="chart-title">Sales Trend</div>
+      <div class="chart-sub" id="trendSub">Across order sequence</div>
+      <div class="chart-body"><canvas id="chartTrend"></canvas></div>
+    </div>
+    <div class="chart-panel">
+      <div class="chart-title">Rating Distribution</div>
+      <div class="chart-sub">Customer rating buckets</div>
+      <div class="chart-body"><canvas id="chartRating"></canvas></div>
+    </div>
+  </div>
+
+  <footer>FLIGHT DECK v1.0 — DATA STAYS IN YOUR BROWSER, NOTHING IS UPLOADED TO A SERVER</footer>
+</div>
+
+<script>
+/* ============ THEME / CHART DEFAULTS ============ */
+Chart.defaults.color = '#7c8aa5';
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 10.5;
+const COLORS = {
+  amber:'#ff9f43', mint:'#4ade80', coral:'#f87171', blue:'#60a5fa', violet:'#a78bfa',
+  grid:'rgba(35,46,74,0.6)', muted:'#7c8aa5'
+};
+const PALETTE = [COLORS.amber, COLORS.blue, COLORS.mint, COLORS.violet, COLORS.coral, '#fbbf24', '#38bdf8'];
+
+/* ============ STATE ============ */
+let rawData = [];      // full parsed + normalized dataset
+let filtered = [];     // after slicers/timeline
+let hasDateCol = false;
+let charts = {};
+let state = { regions: new Set(), products: new Set(), rangeMin:0, rangeMax:0 };
+
+/* ============ COLUMN NORMALIZATION ============ */
+const COLUMN_MAP = {
+  orderid:'orderId', order_id:'orderId', 'order id':'orderId', id:'orderId',
+  region:'region',
+  product:'product',
+  sales:'sales', revenue:'sales',
+  cost:'cost',
+  target:'target', 'sales target':'target',
+  rating:'rating', 'customer rating':'rating',
+  deliverydays:'deliveryDays', delivery_days:'deliveryDays', 'delivery days':'deliveryDays', deliverytime:'deliveryDays',
+  date:'date', orderdate:'date', 'order date':'date'
+};
+
+function normalizeRows(rows){
+  return rows.map((r, idx) => {
+    const out = { _idx: idx };
+    Object.keys(r).forEach(k => {
+      const key = COLUMN_MAP[k.toString().trim().toLowerCase()];
+      if(key) out[key] = r[k];
+    });
+    out.sales = Number(out.sales) || 0;
+    out.cost = Number(out.cost) || 0;
+    out.target = Number(out.target) || 0;
+    out.rating = Number(out.rating) || 0;
+    out.deliveryDays = Number(out.deliveryDays) || 0;
+    out.region = (out.region || 'Unspecified').toString();
+    out.product = (out.product || 'Unspecified').toString();
+    out.orderId = (out.orderId || ('ROW'+idx)).toString();
+    if(out.date){
+      const d = new Date(out.date);
+      out.dateObj = isNaN(d) ? null : d;
+    } else {
+      out.dateObj = null;
+    }
+    return out;
+  }).filter(r => r.sales > 0 || r.cost > 0 || r.target > 0);
+}
+
+/* ============ SAMPLE DATA ============ */
+function generateSample(){
+  const regions = ['North','South','East','West','Central'];
+  const products = ['Laptop','Smartphone','Tablet','Headphones','Smartwatch','Monitor'];
+  let rows = [];
+  for(let i=0;i<48;i++){
+    const cost = +(Math.random()*700+100).toFixed(2);
+    const sales = +(cost*(1.1+Math.random()*0.7)).toFixed(2);
+    const target = +(sales*(0.85+Math.random()*0.3)).toFixed(2);
+    rows.push({
+      'Order ID': 'ORD'+(1001+i),
+      'Region': regions[Math.floor(Math.random()*regions.length)],
+      'Product': products[Math.floor(Math.random()*products.length)],
+      'Sales': sales,
+      'Cost': cost,
+      'Target': target,
+      'Rating': +(2.5+Math.random()*2.5).toFixed(1),
+      'Delivery Days': Math.floor(Math.random()*10)+1
+    });
+  }
+  return rows;
+}
+
+/* ============ LOAD DATA ============ */
+function loadData(rows, label){
+  rawData = normalizeRows(rows);
+  hasDateCol = rawData.some(r => r.dateObj);
+  document.getElementById('fileStatus').textContent = label;
+  document.getElementById('timelineLabel').textContent = hasDateCol ? 'Date Timeline' : 'Order Sequence Timeline';
+  document.getElementById('trendSub').textContent = hasDateCol ? 'Across order date' : 'Across order sequence (no date column found)';
+
+  state.regions = new Set([...new Set(rawData.map(r=>r.region))]);
+  state.products = new Set([...new Set(rawData.map(r=>r.product))]);
+
+  buildPills('regionPills', [...new Set(rawData.map(r=>r.region))], state.regions);
+  buildPills('productPills', [...new Set(rawData.map(r=>r.product))], state.products);
+  buildTimeline();
+  applyFilters();
+}
+
+/* ============ PILLS (SLICERS) ============ */
+function buildPills(containerId, values, selectedSet){
+  const c = document.getElementById(containerId);
+  c.innerHTML = '';
+  values.sort();
+  values.forEach(v => {
+    const pill = document.createElement('div');
+    pill.className = 'pill active';
+    pill.textContent = v;
+    pill.dataset.value = v;
+    pill.addEventListener('click', () => {
+      if(selectedSet.has(v)){ selectedSet.delete(v); pill.classList.remove('active'); }
+      else { selectedSet.add(v); pill.classList.add('active'); }
+      applyFilters();
+    });
+    c.appendChild(pill);
+  });
+}
+
+/* ============ TIMELINE ============ */
+function buildTimeline(){
+  const minEl = document.getElementById('rangeMin');
+  const maxEl = document.getElementById('rangeMax');
+  const n = rawData.length;
+  minEl.min = 0; minEl.max = n-1; minEl.value = 0;
+  maxEl.min = 0; maxEl.max = n-1; maxEl.value = n-1;
+  state.rangeMin = 0; state.rangeMax = n-1;
+  updateTimelineLabels();
+  updateRangeFill();
+}
+
+function orderedData(){
+  // sort by date if present, else by original index
+  const arr = [...rawData];
+  if(hasDateCol) arr.sort((a,b)=> (a.dateObj?.getTime()||0) - (b.dateObj?.getTime()||0));
+  else arr.sort((a,b)=> a._idx - b._idx);
+  return arr;
+}
+
+function timelineLabelFor(i){
+  const arr = orderedData();
+  const row = arr[i];
+  if(!row) return '–';
+  return hasDateCol && row.dateObj ? row.dateObj.toLocaleDateString() : row.orderId;
+}
+
+function updateTimelineLabels(){
+  document.getElementById('timelineFrom').textContent = timelineLabelFor(state.rangeMin);
+  document.getElementById('timelineTo').textContent = timelineLabelFor(state.rangeMax);
+}
+
+function updateRangeFill(){
+  const n = Math.max(rawData.length-1, 1);
+  const fill = document.getElementById('rangeFill');
+  const pctMin = (state.rangeMin/n)*100;
+  const pctMax = (state.rangeMax/n)*100;
+  fill.style.left = pctMin + '%';
+  fill.style.width = (pctMax-pctMin) + '%';
+}
+
+document.getElementById('rangeMin').addEventListener('input', e => {
+  let v = Math.min(+e.target.value, state.rangeMax);
+  e.target.value = v;
+  state.rangeMin = v;
+  updateTimelineLabels(); updateRangeFill(); applyFilters();
+});
+document.getElementById('rangeMax').addEventListener('input', e => {
+  let v = Math.max(+e.target.value, state.rangeMin);
+  e.target.value = v;
+  state.rangeMax = v;
+  updateTimelineLabels(); updateRangeFill(); applyFilters();
+});
+
+/* ============ APPLY FILTERS ============ */
+function applyFilters(){
+  const ordered = orderedData();
+  const windowed = ordered.slice(state.rangeMin, state.rangeMax+1);
+  const idxAllowed = new Set(windowed.map(r=>r._idx));
+  filtered = rawData.filter(r =>
+    state.regions.has(r.region) &&
+    state.products.has(r.product) &&
+    idxAllowed.has(r._idx)
+  );
+  renderKPIs();
+  renderCharts();
+}
+
+/* ============ KPIs ============ */
+function renderKPIs(){
+  const c = document.getElementById('kpiRow');
+  c.innerHTML = '';
+  if(filtered.length === 0){
+    c.innerHTML = '<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--text-muted);font-family:var(--font-mono);font-size:12px;">No rows match the current filters</div>';
+    return;
+  }
+  const totalSales = filtered.reduce((s,r)=>s+r.sales,0);
+  const totalCost = filtered.reduce((s,r)=>s+r.cost,0);
+  const totalTarget = filtered.reduce((s,r)=>s+r.target,0);
+  const avgRating = filtered.reduce((s,r)=>s+r.rating,0)/filtered.length;
+  const avgDelivery = filtered.reduce((s,r)=>s+r.deliveryDays,0)/filtered.length;
+  const margin = totalSales ? ((totalSales-totalCost)/totalSales)*100 : 0;
+  const achievement = totalTarget ? (totalSales/totalTarget)*100 : 0;
+
+  const kpis = [
+    { title:'Total Sales', value: fmtCurrency(totalSales), status: 'good', pct: 100 },
+    { title:'Profit Margin', value: margin.toFixed(1)+'%', status: margin>=20?'good':margin>=10?'warn':'bad', pct: Math.min(Math.max(margin,0),100) },
+    { title:'Target Achievement', value: achievement.toFixed(0)+'%', status: achievement>=100?'good':achievement>=85?'warn':'bad', pct: Math.min(achievement,100) },
+    { title:'Avg Rating', value: avgRating.toFixed(1)+' / 5', status: avgRating>=4?'good':avgRating>=3?'warn':'bad', pct: (avgRating/5)*100 },
+    { title:'Avg Delivery Days', value: avgDelivery.toFixed(1)+' d', status: avgDelivery<=4?'good':avgDelivery<=7?'warn':'bad', pct: Math.max(0,100-(avgDelivery/12)*100) },
+  ];
+
+  kpis.forEach(k => {
+    const card = document.createElement('div');
+    card.className = 'kpi-card';
+    const ticks = Array.from({length:10}).map((_,i) => {
+      const filled = i < Math.round(k.pct/10);
+      return `<div class="tick ${filled ? 'fill-'+k.status : ''}"></div>`;
+    }).join('');
+    card.innerHTML = `
+      <div class="kpi-top">
+        <div class="kpi-title">${k.title}</div>
+        <div class="kpi-blip ${k.status}"></div>
+      </div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-delta">${filtered.length} orders in view</div>
+      <div class="kpi-gauge">${ticks}</div>
+    `;
+    c.appendChild(card);
+  });
+}
+
+function fmtCurrency(v){
+  return '$' + v.toLocaleString(undefined,{maximumFractionDigits:0});
+}
+
+/* ============ CHARTS ============ */
+function destroyCharts(){ Object.values(charts).forEach(ch=>ch.destroy()); charts = {}; }
+
+function renderCharts(){
+  destroyCharts();
+  if(filtered.length === 0) return;
+
+  /* --- Sales vs Target by Region --- */
+  const regions = [...new Set(filtered.map(r=>r.region))].sort();
+  const salesByRegion = regions.map(reg => filtered.filter(r=>r.region===reg).reduce((s,r)=>s+r.sales,0));
+  const targetByRegion = regions.map(reg => filtered.filter(r=>r.region===reg).reduce((s,r)=>s+r.target,0));
+  charts.regionTarget = new Chart(document.getElementById('chartRegionTarget'), {
+    type:'bar',
+    data:{ labels: regions, datasets:[
+      { label:'Sales', data: salesByRegion, backgroundColor: COLORS.amber, borderRadius:4, maxBarThickness:34 },
+      { label:'Target', data: targetByRegion, backgroundColor: 'rgba(124,138,165,0.35)', borderRadius:4, maxBarThickness:34 },
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{ color:'#7c8aa5', boxWidth:10, font:{size:10.5} } } },
+      scales:{
+        x:{ grid:{ color:COLORS.grid }, ticks:{ color:'#7c8aa5' } },
+        y:{ grid:{ color:COLORS.grid }, ticks:{ color:'#7c8aa5', callback:v=>'$'+(v/1000)+'k' } }
+      }
+    }
+  });
+
+  /* --- Sales mix by product (donut) --- */
+  const products = [...new Set(filtered.map(r=>r.product))].sort();
+  const salesByProduct = products.map(p => filtered.filter(r=>r.product===p).reduce((s,r)=>s+r.sales,0));
+  charts.productMix = new Chart(document.getElementById('chartProductMix'), {
+    type:'doughnut',
+    data:{ labels: products, datasets:[{ data: salesByProduct, backgroundColor: PALETTE, borderColor: '#121a2c', borderWidth:2 }]},
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{ legend:{ position:'bottom', labels:{ color:'#7c8aa5', boxWidth:9, font:{size:9.5}, padding:8 } } }
+    }
+  });
+
+  /* --- Trend --- */
+  const ordered = orderedData().filter(r => filtered.includes(r) || true);
+  const windowRows = orderedData().slice(state.rangeMin, state.rangeMax+1).filter(r => state.regions.has(r.region) && state.products.has(r.product));
+  const bucketCount = Math.min(windowRows.length, 20) || 1;
+  const bucketSize = Math.max(1, Math.ceil(windowRows.length / bucketCount));
+  let trendLabels = [], trendVals = [];
+  for(let i=0;i<windowRows.length;i+=bucketSize){
+    const chunk = windowRows.slice(i, i+bucketSize);
+    trendVals.push(chunk.reduce((s,r)=>s+r.sales,0));
+    trendLabels.push(hasDateCol && chunk[0].dateObj ? chunk[0].dateObj.toLocaleDateString() : chunk[0].orderId);
+  }
+  charts.trend = new Chart(document.getElementById('chartTrend'), {
+    type:'line',
+    data:{ labels: trendLabels, datasets:[{
+      label:'Sales', data: trendVals, borderColor: COLORS.amber, backgroundColor:'rgba(255,159,67,0.12)',
+      fill:true, tension:0.35, pointRadius:2, pointBackgroundColor: COLORS.amber
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ grid:{ display:false }, ticks:{ color:'#7c8aa5', maxRotation:0, autoSkip:true, maxTicksLimit:8 } },
+        y:{ grid:{ color:COLORS.grid }, ticks:{ color:'#7c8aa5', callback:v=>'$'+(v/1000)+'k' } }
+      }
+    }
+  });
+
+  /* --- Rating distribution --- */
+  const buckets = ['1–2','2–3','3–4','4–5'];
+  const bucketCounts = [0,0,0,0];
+  filtered.forEach(r => {
+    if(r.rating < 2) bucketCounts[0]++;
+    else if(r.rating < 3) bucketCounts[1]++;
+    else if(r.rating < 4) bucketCounts[2]++;
+    else bucketCounts[3]++;
+  });
+  charts.rating = new Chart(document.getElementById('chartRating'), {
+    type:'bar',
+    data:{ labels: buckets, datasets:[{ data: bucketCounts, backgroundColor:[COLORS.coral,COLORS.amber,'#fbbf24',COLORS.mint], borderRadius:5, maxBarThickness:36 }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ grid:{ display:false }, ticks:{ color:'#7c8aa5' } },
+        y:{ grid:{ color:COLORS.grid }, ticks:{ color:'#7c8aa5', precision:0 } }
+      }
+    }
+  });
+}
+
+/* ============ FILE UPLOAD ============ */
+document.getElementById('uploadBtn').addEventListener('click', () => document.getElementById('fileInput').click());
+
+document.getElementById('fileInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try{
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data, { type:'array', cellDates:true });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+      if(rows.length === 0){ alert('No rows found in that file.'); return; }
+      loadData(rows, file.name);
+      setLights(true);
+    }catch(err){
+      alert('Could not read that file. Please upload a valid .xlsx or .csv file.');
+      console.error(err);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if(rawData.length === 0) return;
+  state.regions = new Set([...new Set(rawData.map(r=>r.region))]);
+  state.products = new Set([...new Set(rawData.map(r=>r.product))]);
+  document.querySelectorAll('.pill').forEach(p => p.classList.add('active'));
+  buildTimeline();
+  applyFilters();
+});
+
+function setLights(uploaded){
+  document.getElementById('light2').classList.toggle('on', uploaded);
+  document.getElementById('light3').classList.toggle('on', uploaded);
+}
+
+/* ============ INIT ============ */
+loadData(generateSample(), 'Showing sample data — upload your own file above');
+</script>
+</body>
+</html>
